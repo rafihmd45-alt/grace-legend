@@ -17,21 +17,30 @@ jobs:
         uses: actions/checkout@v4
 
       # Mencari folder proyek (yang berisi capacitor.config.json), baik di root repo
-      # maupun jika terunggah di dalam satu subfolder. Gagal dengan pesan jelas jika file hilang.
+      # maupun jika terunggah di dalam satu subfolder.
       - name: Cari folder proyek
         shell: bash
         run: |
-          CFG=$(find . -maxdepth 3 -name capacitor.config.json -not -path "*/node_modules/*" -not -path "*/android/*" | head -n 1)
+          echo "Mencari capacitor.config.json..."
+          CFG=$(find . -maxdepth 4 -type f -name "capacitor.config.json" -not -path "*/node_modules/*" -not -path "*/android/*" | head -n 1)
           if [ -z "$CFG" ]; then
-            echo "::error::capacitor.config.json tidak ditemukan. Unggah SELURUH isi folder GRACE-LEGEND ke repositori."
+            echo "::error::capacitor.config.json tidak ditemukan. Unggah SELURUH isi folder GRACE-LEGEND ke root repositori (bukan folder zip)."
+            echo "Isi repo saat ini:"
+            ls -R -L | head -n 100
             exit 1
           fi
           DIR=$(dirname "$CFG")
-          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
-          echo "Folder proyek: $DIR"
+          DIR=$(echo "$DIR" | sed 's|^\./||')
+          if [ -z "$DIR" ] || [ "$DIR" = "." ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+            DIR="."
+          else
+            echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          fi
+          echo "✅ Folder proyek: $DIR"
           for f in package.json www/index.html android/gradlew android/app/src/main/AndroidManifest.xml; do
             if [ ! -e "$DIR/$f" ]; then
-              echo "::error::File hilang di repositori: $f (unggah ulang seluruh folder proyek, termasuk folder android dan www)"
+              echo "::error::File hilang: $f (di dalam $DIR)"
               exit 1
             fi
           done
