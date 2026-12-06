@@ -16,31 +16,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Mencari folder proyek (yang berisi capacitor.config.json), baik di root repo
-      # maupun jika terunggah di dalam satu subfolder.
+      # Menyiapkan folder proyek. Jika repositori hanya berisi file ZIP proyek
+      # (belum diekstrak), ZIP diekstrak otomatis ke root repo. Setelah itu mencari
+      # capacitor.config.json dan gagal dengan pesan jelas jika ada file penting hilang.
       - name: Cari folder proyek
         shell: bash
         run: |
-          echo "Mencari capacitor.config.json..."
-          CFG=$(find . -maxdepth 4 -type f -name "capacitor.config.json" -not -path "*/node_modules/*" -not -path "*/android/*" | head -n 1)
+          if [ ! -f capacitor.config.json ] && [ -z "$(find . -maxdepth 3 -name capacitor.config.json -not -path '*/node_modules/*' -not -path '*/android/*' | head -n 1)" ]; then
+            ZIP=$(find . -maxdepth 2 -iname '*.zip' | head -n 1)
+            if [ -n "$ZIP" ]; then
+              echo "Menemukan ZIP proyek: $ZIP -> diekstrak otomatis"
+              rm -rf /tmp/proj && mkdir -p /tmp/proj
+              unzip -q -o "$ZIP" -d /tmp/proj
+              ZCFG=$(find /tmp/proj -maxdepth 3 -name capacitor.config.json -not -path '*/android/*' | head -n 1)
+              if [ -z "$ZCFG" ]; then
+                echo "::error::ZIP ditemukan tetapi tidak berisi capacitor.config.json. Gunakan GRACE-LEGEND-source.zip yang asli."
+                exit 1
+              fi
+              cp -a "$(dirname "$ZCFG")"/. .
+            fi
+          fi
+          CFG=$(find . -maxdepth 3 -name capacitor.config.json -not -path '*/node_modules/*' -not -path '*/android/*' | head -n 1)
           if [ -z "$CFG" ]; then
-            echo "::error::capacitor.config.json tidak ditemukan. Unggah SELURUH isi folder GRACE-LEGEND ke root repositori (bukan folder zip)."
-            echo "Isi repo saat ini:"
-            ls -R -L | head -n 100
+            echo "::error::capacitor.config.json tidak ditemukan. Unggah isi proyek (atau file ZIP-nya) ke repositori."
             exit 1
           fi
           DIR=$(dirname "$CFG")
-          DIR=$(echo "$DIR" | sed 's|^\./||')
-          if [ -z "$DIR" ] || [ "$DIR" = "." ]; then
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-            DIR="."
-          else
-            echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
-          fi
-          echo "✅ Folder proyek: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Folder proyek: $DIR"
           for f in package.json www/index.html android/gradlew android/app/src/main/AndroidManifest.xml; do
             if [ ! -e "$DIR/$f" ]; then
-              echo "::error::File hilang: $f (di dalam $DIR)"
+              echo "::error::File hilang di repositori: $f"
               exit 1
             fi
           done
